@@ -351,7 +351,10 @@ def materialize(d, root, operation, findings_json=None):
             papers[pid] = {'status': status, 'method_chars': len(str(entry.get('method') or '')),
                            'file': f'phase0/fulltext/{fname}' if status != 'not_available' and (d / 'phase0/fulltext' / fname).exists() else None}
         atomic_json(d / GROUNDING_SOURCES, {'contract_version': VERSION, 'papers': papers})
-        stage = 'grounding_sources'; inputs = [canonical] + (['phase0/fulltext_cache.json'] if (d / 'phase0/fulltext_cache.json').exists() else [])
+        # Hash only this candidate and the per-paper texts it resolved, not the whole shared fulltext_cache.json
+        # (a later cycle topping up a different paper must not invalidate a restored cycle's grounding/critique receipts).
+        stage = 'grounding_sources'
+        inputs = [canonical] + sorted({p['file'] for p in papers.values() if p.get('file')})
         outputs = [GROUNDING_SOURCES]
     elif operation == 'object_abandon':
         object_abandon(d); return

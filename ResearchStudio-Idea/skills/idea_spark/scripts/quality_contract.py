@@ -456,6 +456,17 @@ def record(run, stage):
         if target.exists():
             atomic_json(sd / 'history' / req['request_id'] / (target.name + '.before.json'), read(target))
         atomic_json(target, payload)
+    # If generation is ever re-committed after phase2_coherence already ran, archive stale coherence/repair
+    # outputs so coherence_base() cannot mix a prior candidate's repaired_candidate.json with the new generation.
+    if stage == 'generation':
+        run_path = Path(run)
+        stale_items = [run_path / rel for rel in ('phase2_coherence', '.formula_repair_stop', '.repair_retry_used')
+                       if (run_path / rel).exists()]
+        if stale_items:
+            stale_dir = sd / 'history' / req['request_id'] / 'stale_coherence'
+            stale_dir.mkdir(parents=True, exist_ok=True)
+            for item in stale_items:
+                item.rename(stale_dir / item.name)
     spec = {k: req[k] for k in ('stage', 'inputs', 'prompts', 'outputs', 'notes') if k in req}
     atomic_json(sd / 'receipt.json', {'contract_version': VERSION,
         'request_id': req['request_id'], 'spec_hash': digest(spec),

@@ -247,10 +247,10 @@ def late_flow(d, root, failed=False):
                'selection; it names the exact rule that failed. Resolve it — do not relabel it.'
                if len(gen_inputs) == 5 else ''))
     p2['inputs'] += [str(root / 'references/ideation-patterns'), str(root / 'references/ideation-sub-patterns')]
-    if (d / 'phase0/fulltext/index.json').exists():
-        p2['inputs'].append(str(d / 'phase0/fulltext/index.json'))
-        p2['notes'] += (' phase0/fulltext/index.json indexes the deep-read papers (one .md per paper): before you write '
-                        'prior_method_claims, read the method text of every paper a claim names.')
+    # phase0/fulltext/index.json is rewritten by grounding_sources (and across cycles), so never hash it
+    # as a generation input or gate the note on its existence (either would invalidate generation's receipt).
+    p2['notes'] += (f' {d / "phase0/fulltext/index.json"} (when present) indexes the deep-read papers (one .md per paper): '
+                    'before you write prior_method_claims, read the method text of every paper a claim names.')
     if (d / 'context/cross_run.json').exists():
         p2['inputs'].append(str(d / 'context/cross_run.json'))
     a = pending(d, root, p2)
