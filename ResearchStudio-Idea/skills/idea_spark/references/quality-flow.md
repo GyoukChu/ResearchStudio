@@ -210,7 +210,9 @@ without the field was audited in full and reads `experiment`. Depth never change
 clock) for forward-prediction runs. `phase0`, `add_host_refs` and `phase3_collision` read it when no
 `--as-of` flag is given (a contradicting flag is refused), so the collision searches that
 `quality_collision` launches itself stay on the run's cutoff, and a host-nominated paper published after
-it is not admitted. Like depth, the cutoff never changes midway.
+it is not admitted. Phase 3.4 (`scoop`) also enforces `as_of`: the stage passes `--end-year` / `--end-date`
+instructions, rejects post-cutoff `prior_works` at record time, and excludes post-cutoff entries from
+gate evaluation. Like depth, the cutoff never changes midway.
 
 In BOTH depths the candidate states named VARIABLES with a selection rule or admissible range, not
 constants: a default value, sample size, window, threshold, grid cell or budget arithmetic is not

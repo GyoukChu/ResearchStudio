@@ -9,7 +9,7 @@ import os
 import shlex
 from pathlib import Path
 from scripts.quality_contract import (CARDS, VERSION, read, digest, fingerprint, object_level_survivors, run_depth,
-    claim_paper_ids, grounding_findings,
+    claim_paper_ids, grounding_findings, contract_as_of,
     input_hashes, has_contract, receipt_valid, stage_dir, change_scope, selection_findings,
     review_findings, implementability_findings, cost_findings, coherence_findings, critique_findings, candidate_findings, finding,
     implementation_points, prune_findings, disposition_findings, resolve_finding_ref, repair_findings, claim_texts,
@@ -489,17 +489,23 @@ def late_flow(d, root, failed=False):
     # goes through the same bounded retry as an audit abandon. In failed mode no new call is spent.
     setting = run_scoop_setting(d)
     if setting['enabled'] and (not failed or receipt_valid(d, 'scoop')):
+        as_of = contract_as_of(d)
+        as_of_note = ('' if not as_of else
+                      f' AS-OF CUTOFF {as_of}: backdated run — pass --end-year {as_of[:4]} --end-date {as_of} to '
+                      f'EVERY search_papers.py call; exclude any paper published or first posted after {as_of} from '
+                      f'search results, model-recall, triage and prior_works; record each prior_works[i].date as '
+                      f'YYYY-MM-DD (or YYYY-MM when only month is known).')
         pool = ('phase3_revise/collision/collision_hits.json' if (d / 'phase3_revise/collision/collision_hits.json').exists()
                 and selected == FINAL else 'phase3_collision/collision_hits.json')
         sc = spec(d, root, 'scoop', [selected, SEL, P1, 'phase0/user_query.txt', pool],
                   [SCOOP, SCOOP_REPORT], ['scoop_gate.txt'],
                   'Run the scoop-check procedure on the candidate\'s FINAL method as the novelty gate. Record every '
                   'deep-dive prior work with each axis as exactly match or differ; the program computes the levels. '
-                  'Two artifacts: the structured verdict and the full report in English and in Korean.')
+                  'Two artifacts: the structured verdict and the full report in English and in Korean.' + as_of_note)
         sc['inputs'] += [str(root.parent / 'scoop_check/SKILL.md'), str(root.parent / 'paper_search/SKILL.md')]
         a = pending(d, root, sc)
         if a: return a
-        ev = evaluate(read(d / SCOOP), setting['min_level'])
+        ev = evaluate(read(d / SCOOP), setting['min_level'], as_of=as_of)
         if ev is None:
             a = gate([finding('scoop_contract', 'The scoop verdict records no usable per-axis comparison')])
             if a: return a

@@ -394,7 +394,7 @@ def record_findings(run, stage, payloads, req=None):
     out = []
     if stage == 'scoop':
         from scripts.scoop_gate import contract_findings
-        out += contract_findings(payloads)
+        out += contract_findings(payloads, as_of=contract_as_of(run))
     if stage == 'plain_derive':
         for payload in payloads.values():
             out += [f for f in korean_sentence_shape_findings(payload, handshake=True) if f.get('severity') in ('warn', 'fail')]

@@ -62,19 +62,64 @@ def _matches(pw):
     return {a for a, v in vals.items() if v == 'match'}
 
 
-def evaluate(verdict, min_level=4):
+_ARXIV_ID_RE = re.compile(r'(?:arxiv(?:\.org/(?:abs|pdf|html)/|[:.\s]+)|^)(\d{2})(\d{2})\.\d{4,5}(?:v\d+)?\b', re.I)
+
+
+def _date_prefix(raw):
+    """Normalise a paper's declared date to YYYY-MM-DD, YYYY-MM, or YYYY; None if unparseable."""
+    s = str(raw or '').strip()
+    m = re.match(r'^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?', s)
+    if not m:
+        return None
+    y, mo, da = m.group(1), m.group(2), m.group(3)
+    if mo and not ('01' <= mo <= '12'):
+        return None
+    if da and not ('01' <= da <= '31'):
+        return None
+    return f'{y}-{mo}-{da}' if da else (f'{y}-{mo}' if mo else y)
+
+
+def _arxiv_ym(source):
+    """YYYY-MM encoded in an arXiv identifier (YYMM.NNNNN) when present, else None."""
+    m = _ARXIV_ID_RE.search(str(source or '').strip())
+    if not m:
+        return None
+    yy, mm = int(m.group(1)), int(m.group(2))
+    if 7 <= yy <= 99 and 1 <= mm <= 12:
+        return f'20{yy:02d}-{mm:02d}'
+    return None
+
+
+def _after_as_of(pw, as_of):
+    """Return a short reason string if `pw` is dated strictly after `as_of` (YYYY-MM-DD), else None."""
+    if not as_of or not isinstance(pw, dict):
+        return None
+    d = _date_prefix(pw.get('date'))
+    if d and d > as_of[:len(d)]:
+        return f'date {d} > as_of {as_of}'
+    ym = _arxiv_ym(pw.get('source'))
+    if ym and ym > as_of[:7]:
+        return f'arXiv {ym} > as_of {as_of}'
+    return None
+
+
+def evaluate(verdict, min_level=4, as_of=''):
     """Levels computed from the recorded axes. None when the verdict is not a usable comparison."""
     pws = verdict.get('prior_works') if isinstance(verdict, dict) else None
     if not isinstance(pws, list) or not pws:
         return None
     rows = []
     for pw in pws:
+        if _after_as_of(pw, as_of):
+            continue
         m = _matches(pw)
         if m is None:
             return None
         raw = 5 - len(m)
         rows.append({'title': str(pw.get('title', ''))[:200], 'source': str(pw.get('source', ''))[:200],
                      'matched': sorted(m), 'raw_level': raw, 'gate_level': 5 if m <= EXCUSED else raw})
+    if not rows:
+        return None
     worst = min(rows, key=lambda r: (r['gate_level'], r['raw_level']))
     raw_level = min(r['raw_level'] for r in rows)
     return {'raw_level': raw_level, 'raw_label': LABELS[raw_level],
@@ -98,7 +143,7 @@ def summary_ko(ev):
             f"(일치 축: {', '.join(c['matched']) or '없음'})")
 
 
-def contract_findings(payloads):
+def contract_findings(payloads, as_of=''):
     """Rules the reviewer can satisfy in the result itself; checked before commit (record handshake)."""
     from scripts.quality_contract import finding
     out = []
@@ -111,6 +156,15 @@ def contract_findings(payloads):
                                f'(at least {MIN_PRIOR_WORKS}); lower the triage threshold as scoop-check Step 4 says.'))
         else:
             for i, pw in enumerate(pws):
+                if as_of:
+                    why = _after_as_of(pw, as_of)
+                    if why:
+                        out.append(finding('scoop_as_of', f'prior_works[{i}] ({str(pw.get("title", ""))[:80]}) violates '
+                                           f'run as_of cutoff ({why}): drop post-cutoff papers and search with '
+                                           f'--end-year {as_of[:4]} --end-date {as_of}.'))
+                    elif not _date_prefix(pw.get('date')):
+                        out.append(finding('scoop_as_of', f'prior_works[{i}] needs a parseable date (YYYY-MM-DD or '
+                                           f'YYYY-MM) because this run has as_of={as_of}.'))
                 if _matches(pw) is None:
                     out.append(finding('scoop_contract', f'prior_works[{i}].axes must give each of {", ".join(AXES)} '
                                        'as exactly "match" or "differ" (resolve a partial to one of them).'))
@@ -140,9 +194,9 @@ def contract_findings(payloads):
 def write_reports(run, min_level=4):
     """The two Markdown reports the reader keeps, from the committed report payload, each headed by the
     gate's own computed result (the reviewer's prose never states whether the gate passed)."""
-    from scripts.quality_contract import read
+    from scripts.quality_contract import contract_as_of, read
     report = read(Path(run) / SCOOP_REPORT)
-    ev = evaluate(read(Path(run) / SCOOP), min_level)
+    ev = evaluate(read(Path(run) / SCOOP), min_level, as_of=contract_as_of(run))
     head = {'en': '> **Novelty gate (idea-spark): ' + ('PASS' if ev and ev['passed'] else 'FAIL') + '** — ',
             'ko': '> **새로움 게이트 (idea-spark): ' + ('통과' if ev and ev['passed'] else '미달') + '** — '}
     for lang, rel in REPORT_MD.items():

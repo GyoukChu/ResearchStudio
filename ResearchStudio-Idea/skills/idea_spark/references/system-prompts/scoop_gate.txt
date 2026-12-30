@@ -39,6 +39,11 @@ Gate-mode adaptations of the scoop-check procedure (everything else is as SKILL.
 4. The gate excuses problem_framing and application_domain when they are a prior work's ONLY matches
    (the run was asked to solve this problem, so every paper on it matches there). This changes nothing
    about how you judge those axes — judge all four honestly; the program applies the rule.
+5. When `run_contract.json` sets a non-empty `as_of` (`YYYY-MM-DD`), treat this as a backdated run: pass
+   `--end-year <YYYY> --end-date <YYYY-MM-DD>` to every `search_papers.py` call, exclude any paper
+   published or first posted after `as_of` (including from model-recall), and record each prior work's
+   `date` as `YYYY-MM-DD` (or `YYYY-MM` when only month is known). The record step rejects any entry dated
+   after `as_of` (or missing a parseable date).
 
 Output — ONE envelope with exactly two artifacts:
 

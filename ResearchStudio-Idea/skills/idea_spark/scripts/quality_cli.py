@@ -585,7 +585,8 @@ def scoop_failure(d):
     """The novelty gate's evaluation when it refused this cycle's committed verdict, else None."""
     if not (d / SCOOP).exists():
         return None
-    ev = evaluate(read(d / SCOOP, {}), run_scoop_setting(d if (d / 'run_contract.json').exists() else d.parent)['min_level'])
+    base = d if (d / 'run_contract.json').exists() else d.parent
+    ev = evaluate(read(d / SCOOP, {}), run_scoop_setting(base)['min_level'], as_of=contract_as_of(base))
     return ev if ev and not ev['passed'] else None
 
 
